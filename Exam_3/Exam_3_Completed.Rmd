@@ -1,0 +1,127 @@
+---
+title: "Exam 3"
+author: "Hailee Brown"
+date: "2026-11-30"
+output: html_document
+---
+
+# Tasks:
+  
+**1. Load and clean FacultySalaries_1995.csv file and Re-create the graph...**
+
+```{r}
+salaries = read.csv("FacultySalaries_1995.csv")
+library(tidyverse)
+```
+
+This graphs requires the salary data to be in one column, so pivot_longer can combine salary and rank into two columns that will be perfect for this graph. NA's must be dropped and the data in Tier and Rank must be cleaned. Mutate, recode, and filter are helpful tools:
+
+```{r}
+salary_tidy <- salaries %>%
+  mutate(
+    State = if_else(State == "WW", "WV", State),
+    Tier = if_else(Tier == "VIIB", "IIB", Tier),
+    Tier = factor(Tier, levels = c("I", "IIA", "IIB"))
+  ) %>%
+  pivot_longer(
+    cols = c(AvgFullProfSalary, AvgAssocProfSalary,
+             AvgAssistProfSalary, AvgProfSalaryAll),
+    names_to = "rank",
+    values_to = "avg_salary"
+  ) %>%
+  mutate(
+    rank = recode(
+      rank,
+      "AvgFullProfSalary" = "Full",
+      "AvgAssocProfSalary" = "Assoc",
+      "AvgAssistProfSalary" = "Assist",
+      "AvgProfSalaryAll" = "All Ranks"
+    ),
+    rank = factor(rank, levels = c("Assist", "Assoc", "Full", "All Ranks"))
+  ) %>%
+  filter(!is.na(avg_salary), rank != "All Ranks") %>%
+  mutate(rank = droplevels(rank))
+```
+
+For the graph, we want salary on the y-axis and rank on the x-axis, with tier as a facet:
+
+```{r}
+ggplot(salary_tidy, aes(x = rank, y = avg_salary, fill = rank)) +
+  geom_boxplot(outlier.alpha = 0.35) +
+  facet_grid(~Tier) +
+  labs(
+    x = "Rank",
+    y = "Salary"
+  ) +
+  theme_minimal() +
+  theme (axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+This graph is nearly identical to the one shown in the Exam_3.Rmd.
+
+**2. Build an ANOVA model and display the summary output in your report.**
+
+This model has each affect with avg_salary with NO interactions:
+
+```{r}
+salary_model <- lm(avg_salary ~ State + Tier + rank, data = salary_tidy)
+
+anova(salary_model)
+```
+
+**3. The rest of the test uses another data set. Load "Juniper_Oils.csv" data then tidy it**
+
+```{r}
+oils <- read.csv("Juniper_Oils.csv")
+```
+
+To tidy this set, concentration needs to be its own column with each chemical in another column named ChemicalID:
+
+```{r}
+oils_tidy <- oils %>%
+  pivot_longer(cols = "alpha.pinene":"thujopsenal",
+    names_to = "ChemicalID",
+    values_to = "Concentration") %>%
+  mutate(ChemicalID = factor(ChemicalID))
+```
+
+This graph will have each chemical's concentration over time using a facet-wrap, with unique y-axes for each concentration:
+
+```{r}
+ggplot(oils_tidy, aes(x = YearsSinceBurn, y = Concentration)) +
+  geom_smooth(method = "loess",
+    se = TRUE,
+    fill = "grey75",
+    alpha = 0.5,
+    linewidth = 1) +
+  scale_x_continuous(breaks = seq(0, 25, by = 5)) +
+  facet_wrap(~ChemicalID, scales = "free_y", axes = "all_x") +
+  labs(x = "Years Since Burn",
+    y = "Concentration") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 0, hjust = 1))
+```
+
+**5. Use a generalized linear model to find which chemicals show concentrations that are significantly (significant, as in P < 0.05) affected by "Years Since Burn".**
+
+Using the appropriate glm relationship of Concentration with Years Since Burn, we can filter by a p-value of <0.05 to identify significant relationships: 
+
+```{r}
+library(broom)
+
+sig_chemicals <- oils_tidy %>%
+  group_by(ChemicalID) %>%
+  reframe(
+    tidy(glm(Concentration ~ YearsSinceBurn, data = pick(everything()), family = gaussian()))
+  ) %>%
+  filter(term == "YearsSinceBurn",
+    p.value < 0.05) %>%
+  arrange(p.value)
+```
+
+To view this data: 
+
+```{r}
+sig_chemicals
+```
+
