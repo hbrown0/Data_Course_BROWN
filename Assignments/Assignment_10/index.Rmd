@@ -1,0 +1,199 @@
+---
+title: "BIOL 3100 - Final Project"
+author: "Hailee Brown"
+date: "December 3, 2026"
+output: html_document
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+
+library(astsa)
+```
+
+# **Predator-Prey Dynamics**
+
+![*Canadian lynx holding a snowshoe hare. Photo credit: Nature.com*](lynx_and_hare.jpg)
+
+## **Introduction**
+
+As a zoology major, I am interested in wildlife ecology. One topic I find interesting is population dynamics, and what factors can influence population. My question was, how do predator and prey dynamics affect the populations of each other over time? I identified a publicly available data set to address my research question that uses the Canadian lynx and snowshoe hare as a case study to evaluate how their populations shift over time. Synthesizing this data allows for patterns to become visible, and identifies what their population relationship is. From there, conclusions can be extrapolated about predator-prey dynamics in the wild, demonstrating their potential interdependence.
+
+## **Background**
+
+Info on predator-prey dynamics and snowshoe hare/lynx 
+
+## **Data Analysis**
+
+
+#### **The Predator - Canadian Lynx**
+
+The first data I looked at is from 1821-1934, which shows annual Canadian lynx trappings in the Mackenzie River district (data is from a built-in R data set). This data can be used as an appropriate sample from the overall population. Part of this data set can be seen below.
+
+```{r}
+lynx <- data.frame(
+  year = as.numeric(time(datasets::lynx)),
+  trappings = as.numeric(datasets::lynx))
+
+head(lynx)
+```
+
+The trappings per year can be visualized in a line graph. 
+
+```{r message=FALSE, warning=FALSE}
+library(tidyverse)
+
+ggplot(lynx, aes(x = year, y = trappings)) +
+  geom_line(linewidth = 1, color = "firebrick") +
+  labs(
+    title = "Canadian Lynx Population (1821–1934)",
+    x = "Year",
+    y = "Trappings (thousands)") +
+  theme_minimal()
+```
+
+
+
+
+As you can see, the trappings increase and decrease over the years. The curves are steep and dramatic, indicating some sort of cause and effect pattern. What could be causing this cyclical back-and-forth?
+
+#### **The Prey - Snowshoe Hare**
+
+Let's look at the population shifts of snowshoe hares from 1845-1935. This data comes from tracking the annual trade of pelts (in thousands) of snowshoe hares and Canadian lynx by the Hudson’s Bay Company (this data comes from the R-package "astsa"). 
+
+```{r}
+hare <- data.frame(
+  year = as.numeric(time(Hare)),
+  hare = as.numeric(Hare))
+
+head(hare)
+
+ggplot(hare, aes(x = year, y = hare)) +
+  geom_line(linewidth = 1, color = "steelblue") +
+  labs(
+    title = "Snowshoe Hare Population (1845–1935)",
+    x = "Year",
+    y = "Pelts (in thousands)") +
+  theme_minimal()
+```
+
+Interesting. The snowshoe hare population also has those same characteristic, steep peaks and valleys. 
+
+
+#### **Predator-Prey Population Shifts**
+
+Because this data set tracked pelts of both mammals at the same time, we can tidy the data into one data frame and graph them together.
+
+
+```{r}
+lynx_hare <- data.frame(
+  year = as.numeric(time(Hare)),
+  hare = as.numeric(Hare),
+  lynx = as.numeric(Lynx))
+
+lh_tidy <- lynx_hare %>%
+  pivot_longer(
+    cols = c(hare, lynx),
+    names_to = "species",
+    values_to = "pelts")
+
+head(lh_tidy)
+```
+```{r}
+ggplot(lh_tidy, aes(x = year, y = pelts, color = species)) +
+  geom_line(linewidth = 1) +
+  scale_color_manual(
+    values = c("hare" = "steelblue", "lynx" = "firebrick"),
+    labels = c("Hare", "Lynx")) +
+  labs(title = "Snowshoe Hare and Canada Lynx Dynamics (1845–1935)",
+    x = "Year",
+    y = "Pelts (in thousands)",
+    color = "Species") +
+  theme_minimal()
+```
+
+As expected, we see the lynx population is most often much smaller than the hare population. Additionally, most peaks in the hare population are followed by a peak in the lynx population in subsequent years. There seems to be a strong correlation between the two oscillations. 
+
+
+#### **Cross-Correlation Test**
+
+To look into this further, I performed a cross-correlation test to identify the lag time and the correlation between the two cycles.
+
+
+```{r}
+ccf_result <- ccf(Hare, Lynx, main = "Hare vs. Lynx Cross-Correlation", xaxt = "n"); axis(1, at = seq(-20, 20, by = 2), cex.axis = 0.7)
+```
+
+
+The blue line is a confidence interval--lines above the blue indicate a significant finding. Lag is in years and ACF is the correlation value. 
+
+- *Negative Lags (h < 0): Hare leads Lynx*. A strong positive spike means high Hare populations today are associated with high Lynx populations 'n' years later.
+
+- *Lag 0 (h = 0): Simultaneous correlation*. Hare and Lynx are high or low during the exact same year.
+
+- *Positive Lags (h > 0): Lynx leads Hare*. A strong negative spike means high Lynx populations today are associated with low Hare populations 'n' years later. 
+
+- *Positive Lag/Positive Spike or Negative Lag/Negative spike: Cycle restarts*. High lynx population now means high hare population in 'n' yrs, or vice-versa. 
+
+The table below shows the strongest correlations, which are at +3 and +9 yrs.
+
+```{r}
+ccf_df <- data.frame(lag = ccf_result$lag, cor = ccf_result$acf)
+ccf_df %>% slice_max(abs(cor), n = 2)
+```
+
+At 3+ yrs, there is a moderate negative correlation, which indicates that high lynx populations now will lead to low hare populations in about 3 years. At +9 years there is a moderate positive correlation, which means that high lynx populations now with lead to high hare populations in about 9 years. 
+
+
+#### **Future Predictability**
+
+To test whether knowing the current hare (or lynx) population will accurately predict a future lynx (or hare) population, I used linear models for lynx and hare data over 2 years (lag = -1, -2). One model was restricted, using only lynx data, and the other included lynx and hare data. 
+
+After running a one-way ANOVA, the p-value is ~0.06 which is quite close to the standard 0.05, indicating a significant improvement in the model when hare population is included. 
+
+```{r}
+
+lagged_data <- ts.intersect(
+  Lynx_t   = Lynx,
+  Lynx_t1  = stats::lag(Lynx, -1),
+  Lynx_t2  = stats::lag(Lynx, -2),
+  Hare_t1  = stats::lag(Hare, -1),
+  Hare_t2  = stats::lag(Hare, -2))
+
+
+model_restricted <- lm(Lynx_t ~ Lynx_t1 + Lynx_t2, data = lagged_data)
+
+
+model_full <- lm(Lynx_t ~ Lynx_t1 + Lynx_t2 + Hare_t1 + Hare_t2, data = lagged_data)
+
+
+anova(model_restricted, model_full)
+
+
+```
+Performing the same process, using a linear model to predict hare population with and without lynx data, an even stronger relationship is indicated with a p-value of ~0.004. 
+
+```{r}
+lagged_data <- ts.intersect(
+  Hare_t   = Hare,
+  Hare_t1  = stats::lag(Hare, -1),
+  Hare_t2  = stats::lag(Hare, -2),
+  Lynx_t1  = stats::lag(Lynx, -1),
+  Lynx_t2  = stats::lag(Lynx, -2))
+
+model_restricted <- lm(Hare_t ~ Hare_t1 + Hare_t2, data = lagged_data)
+
+model_full <- lm(Hare_t ~ Hare_t1 + Hare_t2 + Lynx_t1 + Lynx_t2, data = lagged_data)
+
+anova(model_restricted, model_full)
+
+```
+These results indicate that lynx and hare population numbers can be used together to strengthen future population predictions for one-another.  
+
+
+## **Conclusion**
+
+Based on my findings from the raw data, the graphs, lag correlation, and ANOVA tests, there appears to be a strong relationship between the population of the Canadian lynx and the snowshoe hare. This is a hallmark case-study for demonstrating how animal populations may fluctuate and oscillate interdependently. 
+
+The cross-correlation data illustrates how the cycle of each population is connected--the over-hunting of hares by lynx leads to a dip in the hare population a couple years later, whereas a high population due to a successful breeding year for the hares leads to an increase in the lynx population a couple years later. The ANOVA tests indicate future use for understanding population dynamics by showing how current population numbers of both predator and prey can be used as predictors. 
+
+

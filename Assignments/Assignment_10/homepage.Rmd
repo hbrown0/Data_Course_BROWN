@@ -1,0 +1,13 @@
+---
+title: "Homepage"
+author: "Hailee Brown"
+date: "2026-12-01"
+output: html_document
+---
+
+##Hailee Brown##
+
+links
+
+I'm a zoology major in my final year at UVU. Wildlife rehabilitation and conservation is my passion and my career goal. This data analysis project aligns my interests with the skills we have acquired over the semester by tidying, charting, and analyzing a data set regarding predator-prey dynamics. Thanks for checking out my page! 
+
